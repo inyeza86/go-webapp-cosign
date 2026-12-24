@@ -69,11 +69,16 @@ jobs:
                   if ($LASTEXITCODE -ne 0) {
                   throw "Trivy scan failed or found blocking vulnerabilities"
                   }
-            - name: Install Cosign
-              uses: sigstore/cosign-installer@v3.8.2
+            # - name: Install Cosign
+            #   uses: sigstore/cosign-installer@v3.8.2
 
             - name: Check Cosign installation
-              run: cosign version
+              shell: powershell
+              run: |
+                  cosign version
+                  if ($LASTEXITCODE -ne 0) {
+                    throw "Cosign is not installed or cannot be found"
+                   }
 
             - name: Sign image with Cosign
               shell: powershell
