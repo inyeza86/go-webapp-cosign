@@ -39,16 +39,36 @@ jobs:
                   push: true
                   tags: ${{ env.IMAGE_NAME }}:latest
 
-            - name: Scan image with Trivy
-              uses: aquasecurity/trivy-action@v0.33.1
-              with:
-                  image-ref: ${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
-                  format: table
-                  vuln-type: os,library
-                  severity: HIGH,CRITICAL
-                  exit-code: "1"
-                  ignore-unfixed: true
+            # - name: Scan image with Trivy
+            #   uses: aquasecurity/trivy-action@v0.33.1
+            #   with:
+            #       image-ref: ${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+            #       format: table
+            #       vuln-type: os,library
+            #       severity: HIGH,CRITICAL
+            #       exit-code: "1"
+            #       ignore-unfixed: true
 
+            - name: Scan image with Trivy
+              shell: pwsh
+              env:
+               IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+              run: |
+               $image = "$env:IMAGE_NAME@$env:IMAGE_DIGEST"
+
+               Write-Host "Trivy scanning: $image"
+
+               trivy image `
+                 --scanners vuln `
+                 --severity HIGH,CRITICAL `
+                 --ignore-unfixed `
+                 --exit-code 1 `
+                 --format table `
+                 $image
+
+             if ($LASTEXITCODE -ne 0) {
+               throw "Trivy scan failed or found blocking vulnerabilities"
+             }
             - name: Install Cosign
               uses: sigstore/cosign-installer@v3.8.2
 
