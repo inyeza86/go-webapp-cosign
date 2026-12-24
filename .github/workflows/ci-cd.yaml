@@ -40,7 +40,7 @@ jobs:
                   tags: ${{ env.IMAGE_NAME }}:latest
 
             - name: Scan image with Trivy
-              uses: aquasecurity/trivy-action@0.36.0
+              uses: aquasecurity/trivy-action@0.33.1
               with:
                   image-ref: ${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
                   format: table
@@ -50,7 +50,7 @@ jobs:
                   ignore-unfixed: true
 
             - name: Install Cosign
-              uses: sigstore/cosign-installer@v4.14
+              uses: sigstore/cosign-installer@v3.8.2
 
             - name: Check Cosign installation
               run: cosign version
