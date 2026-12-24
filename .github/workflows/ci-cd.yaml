@@ -1,0 +1,126 @@
+name: CI/CD Pipeline for Go Web Application with Cosign Signing and Trivy Scanning
+
+on:
+    push:
+        branches:
+            - main
+
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+env:
+    IMAGE_NAME: docker.io/inyeza/go-webapp
+
+jobs:
+    build-scan-sign-deploy:
+        name: Build, Scan, Sign and Deploy
+        runs-on: [self-hosted, windows, x64]
+
+        steps:
+            - name: Checkout source code
+              uses: actions/checkout@v7
+
+            - name: Set up Docker Buildx
+              uses: docker/setup-buildx-action@v4
+
+            - name: Log in to Docker Hub
+              uses: docker/login-action@v4
+              with:
+                  username: ${{ secrets.DOCKERHUB_USERNAME }}
+                  password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+            - name: Build and push image
+              id: build
+              uses: docker/build-push-action@v7
+              with:
+                  context: .
+                  push: true
+                  tags: ${{ env.IMAGE_NAME }}:latest
+
+            - name: Scan image with Trivy
+              uses: aquasecurity/trivy-action@0.36.0
+              with:
+                  image-ref: ${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+                  format: table
+                  vuln-type: os,library
+                  severity: HIGH,CRITICAL
+                  exit-code: "1"
+                  ignore-unfixed: true
+
+            - name: Install Cosign
+              uses: sigstore/cosign-installer@v4.14
+
+            - name: Check Cosign installation
+              run: cosign version
+
+            - name: Sign image with Cosign
+              shell: pwsh
+              env:
+                  COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+                  COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+                  IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+              run: |
+                  $keyPath = Join-Path $env:RUNNER_TEMP "cosign.key"
+
+                  [System.IO.File]::WriteAllText(
+                    $keyPath,
+                    $env:COSIGN_PRIVATE_KEY,
+                    [System.Text.UTF8Encoding]::new($false)
+                  )
+
+                  try {
+                    cosign sign --yes --key $keyPath "$env:IMAGE_NAME@$env:IMAGE_DIGEST"
+
+                    if ($LASTEXITCODE -ne 0) {
+                      throw "Cosign signing failed"
+                    }
+                  }
+                  finally {
+                    Remove-Item $keyPath -Force -ErrorAction SilentlyContinue
+                  }
+
+            - name: Deploy to Kind cluster
+              shell: pwsh
+              env:
+                  IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+              run: |
+                  kubectl config use-context kind-cluster-01
+
+                  $image = "$env:IMAGE_NAME@$env:IMAGE_DIGEST"
+
+                  $deployment = Get-Content "k8s/deployment.yaml" -Raw
+                  $deployment = $deployment.Replace(
+                    "IMAGE_PLACEHOLDER",
+                    $image
+                  )
+
+                  $renderedFile = Join-Path $env:RUNNER_TEMP "deployment.yaml"
+
+                  Set-Content -Path $renderedFile -Value $deployment -NoNewline
+
+                  kubectl apply -f $renderedFile
+
+                  if ($LASTEXITCODE -ne 0) {
+                    throw "Deployment apply failed"
+                  }
+
+                  kubectl apply -f k8s/service.yaml
+
+                  if ($LASTEXITCODE -ne 0) {
+                    throw "Service apply failed"
+                  }
+
+                  kubectl rollout status deployment/go-webapp -n cosign-lab --timeout=180s
+
+                  if ($LASTEXITCODE -ne 0) {
+                    throw "Deployment rollout failed"
+                  }
+
+            - name: Show deployed application
+              shell: pwsh
+              run: |
+                  kubectl get pods -n cosign-lab
+                  kubectl get deployment go-webapp -n cosign-lab
+                  kubectl get service go-webapp -n cosign-lab
