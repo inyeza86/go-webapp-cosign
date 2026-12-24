@@ -148,4 +148,4 @@ jobs:
               run: |
                   kubectl get pods -n cosign-lab
                   kubectl get deployment go-webapp -n cosign-lab
-                  kubectl get service go-webapp -n cosign-lab
+                  kubectl get service go-webapp service -n cosign-lab
