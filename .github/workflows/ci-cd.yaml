@@ -50,7 +50,7 @@ jobs:
             #       ignore-unfixed: true
 
             - name: Scan image with Trivy
-              shell: pwsh
+              shell: powershell
               env:
                   IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
               run: |
@@ -76,7 +76,7 @@ jobs:
               run: cosign version
 
             - name: Sign image with Cosign
-              shell: pwsh
+              shell: powershell
               env:
                   COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
                   COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
@@ -102,7 +102,7 @@ jobs:
                   }
 
             - name: Deploy to Kind cluster
-              shell: pwsh
+              shell: powershell
               env:
                   IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
               run: |
@@ -139,7 +139,7 @@ jobs:
                   }
 
             - name: Show deployed application
-              shell: pwsh
+              shell: powershell
               run: |
                   kubectl get pods -n cosign-lab
                   kubectl get deployment go-webapp -n cosign-lab
